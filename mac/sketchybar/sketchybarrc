@@ -19,6 +19,12 @@ sketchybar --bar position=top height=32 color="$BAR_BG" \
 # ---- left: workspaces (dwm tags: number icon + app icons, all shown) and the focused app ----
 sketchybar --add event aerospace_workspace_change
 for sid in $(aerospace list-workspaces --all); do
+    if [ -n "$prev" ]; then   # " | " between workspaces, as between the right-side blocks
+        sketchybar --add item "space_sep.$sid" left \
+            --set "space_sep.$sid" icon.drawing=off label.drawing=off width=2 padding_left=4 padding_right=4 \
+                  background.drawing=on background.color="$BAR_FG" background.height=16   # a drawn line, no font needed
+    fi
+    prev=1
     sketchybar --add item "space.$sid" left \
         --set "space.$sid" icon.drawing=off label.font="$TAGS" label.padding_left=8 label.padding_right=8 \
               padding_left=0 padding_right=0 background.color="$SEL_BG" background.height=32 \
