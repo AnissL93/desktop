@@ -1,9 +1,10 @@
 #!/bin/sh
 # Switch Latin + CJK fonts together.
-# usage: font-preset pixel | bubble
+# usage: font-preset pixel | bubble | elegant
 set -e
 case "$1" in
 	pixel)  set-en-font "PxPlus IBM VGA 8x16" 26.67; set-cjk-font "Cubic 11" 24 ;;
 	bubble) set-en-font "Fizzy Bubbles Code" 26.67;  set-cjk-font "StarLovePencil" 24 ;;
-	*) echo "usage: font-preset pixel|bubble   (current: $(set-en-font | head -1 | cut -d' ' -f2-) + $(set-cjk-font | cut -d' ' -f2-))" >&2; exit 1 ;;
+	elegant) set-en-font "Iosevka SS14" 22.67;     set-cjk-font "Sarasa Mono SC" 24 ;;
+	*) echo "usage: font-preset pixel|bubble|elegant   (current: $(set-en-font | head -1 | cut -d' ' -f2-) + $(set-cjk-font | cut -d' ' -f2-))" >&2; exit 1 ;;
 esac

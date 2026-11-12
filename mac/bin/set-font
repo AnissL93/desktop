@@ -4,7 +4,8 @@
 # Switches the Latin or Chinese font of kitty, alacritty, dmenu, SketchyBar, VS Code, Firefox, Obsidian and emacs.
 # usage: set-en-font  | set-cjk-font            show the current font
 #        set-en-font  "Family" | set-cjk-font "Family"
-# A pixel size argument (font-preset passes one) is ignored: each app keeps its Retina size.
+# The pixel size argument font-preset passes for Latin fonts sets kitty and emacs to ~0.9 of it in pt
+# (26.67 -> 24, the Retina size pixel fonts need); the other apps keep their size.
 set -e
 
 ROOT="$HOME/System/personal-infra"
@@ -25,13 +26,14 @@ if [ -z "$1" ]; then
 	exit 0
 fi
 
-NEW="$1"
+NEW="$1" PX="$2"
+case "$PX" in *[!0-9.]*) echo "pixelsize must be a number: $PX" >&2; exit 1;; esac
 if command -v fc-list >/dev/null; then
 	fc-list : family | tr ',' '\n' | grep -qxF "$NEW" || { echo "font not installed: $NEW" >&2; exit 1; }
 fi
 # the edits find each font by family name, so Latin and CJK must differ
 [ "$NEW" != "$OTHER" ] || { echo "$NEW is already the other font; pick another family" >&2; exit 1; }
-[ "$NEW" != "$OLD" ] || { echo "already $NEW"; exit 0; }
+[ "$NEW" != "$OLD" ] || [ -n "$PX" ] || { echo "already $NEW"; exit 0; }
 
 # escape for sed: regex side and replacement side
 re() { printf '%s' "$1" | sed 's/[][\.*^$|/]/\\&/g'; }
@@ -45,7 +47,12 @@ if [ "$KIND" = en ]; then
 	ed "s/^var fontName = \"$O\"/var fontName = \"$N\"/" "$DMENU"
 	ed "s/^TEXT=\"$O:/TEXT=\"$N:/" "$SBAR"
 	ed "s/^(setq cur-font \"$O\"/(setq cur-font \"$N\"/" "$DOT/doom/config.el"
-	ELISP="(progn (setq cur-font \"$NEW\") (setq doom-font (font-spec :family cur-font :size en-font-size)) (doom/reload-font))"
+	if [ -n "$PX" ]; then
+		PT=$(awk "BEGIN { printf \"%d\", $PX * 0.9 + 0.5 }")
+		ed "s/^font_size  *[0-9.]*\$/font_size        $PT/" "$KITTY"
+		ed "s/(if (featurep :system 'macos) [0-9]* 27))/(if (featurep :system 'macos) $PT 27))/" "$DOT/doom/config.el"
+	fi
+	ELISP="(progn (setq cur-font \"$NEW\") ${PT:+(setq en-font-size $PT)} (setq doom-font (font-spec :family cur-font :size en-font-size)) (doom/reload-font))"
 else
 	ed "s/^\(symbol_map [^ ]*\) $O\$/\1 $N/" "$KITTY"
 	ed "s/\[.family: \"$O\"\]/[.family: \"$N\"]/" "$DMENU"
