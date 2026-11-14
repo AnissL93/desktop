@@ -7,7 +7,7 @@
 PLUGINS="$CONFIG_DIR/plugins"
 source "$PLUGINS/colors.sh"
 
-TEXT="Iosevka SS14:Regular:16.0"   # same as dmenu; 16 = native size, crisp
+TEXT="MonoLisa:Regular:16.0"   # same as dmenu; 16 = native size, crisp
 ICON="typicons:Regular:16.0"
 CJK="Sarasa Mono SC:Regular:16.0"
 TAGS="Symbols Nerd Font Mono:Regular:16.0"   # workspace + app icons, as dwm's tag font
