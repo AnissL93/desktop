@@ -3,11 +3,13 @@
 # usage: set-en-font                      show current font and installed mono fonts
 #        set-en-font "Family" [pixelsize] switch font; sizes are kept unless pixelsize is given
 #                                         (pixel fonts: use multiples of their native size)
+# env:   TERM_FONT   family for the terminals (st, alacritty, VS Code terminal); default: Family
+#        PROSE_FONT  family for emacs prose (org, markdown: variable-pitch); default: Family
 set -e
 
 DWM="$HOME/System/personal-infra/desktop/linux/dwm"
 FF="$("$(dirname "$(readlink -f "$0")")/ff-profile")"   # current Firefox profile
-ALA="$HOME/.config/alacritty/alacritty.toml"
+ALA="$HOME/System/dotfiles/alacritty"   # family: alacritty.toml (shared with macOS), size: linux.toml
 FC="$HOME/.config/fontconfig/fonts.conf"
 DOOM="$HOME/System/dotfiles/doom/config.el"
 OBS=/srv/sync/WorkNotes/.obsidian/appearance.json   # vault that follows the desktop theme
@@ -24,7 +26,10 @@ fi
 
 NEW="$1" PX="$2"
 case "$PX" in *[!0-9.]*) echo "pixelsize must be a number: $PX" >&2; exit 1;; esac
-fc-list : family | tr ',' '\n' | grep -qxF "$NEW" || { echo "font not installed: $NEW" >&2; exit 1; }
+TF="${TERM_FONT:-$NEW}" PF="${PROSE_FONT:-$NEW}"
+for f in "$NEW" "$TF" "$PF"; do
+	fc-list : family | tr ',' '\n' | grep -qxF "$f" || { echo "font not installed: $f" >&2; exit 1; }
+done
 # both scripts find their font by family name, so Latin and CJK must differ
 CJK=$(sed -n '/^static const char \*fonts\[\]/{n;s/^ *"\([^:"]*\):.*/\1/p;}' "$DWM/config.def.h")
 [ "$NEW" != "$CJK" ] || { echo "$NEW is already the CJK font; pick another family (e.g. its latin variant)" >&2; exit 1; }
@@ -32,38 +37,42 @@ CJK=$(sed -n '/^static const char \*fonts\[\]/{n;s/^ *"\([^:"]*\):.*/\1/p;}' "$D
 # escape for sed: regex side and replacement side
 re() { printf '%s' "$1" | sed 's/[][\.*^$|/]/\\&/g'; }
 rp() { printf '%s' "$1" | sed 's/[\|&/]/\\&/g'; }
-O=$(re "$OLD") N=$(rp "$NEW")
+O=$(re "$OLD") N=$(rp "$NEW") T=$(rp "$TF") P=$(rp "$PF")
 
 # dwm (bar font + dmenufont) and dmenu
 sed -i --follow-symlinks "s/\"$O:pixelsize=\([0-9.]*\)\"/\"$N:pixelsize=${PX:-\1}\"/" \
 	"$DWM/config.def.h" "$DWM/dmenu/config.def.h"
-# alacritty, and the CJK-fallback alias that is keyed on this family
-sed -i --follow-symlinks "s/family = \"$O\"/family = \"$N\"/" "$ALA"
-sed -i --follow-symlinks "s/<family>$O<\/family>/<family>$N<\/family>/" "$FC"
+# alacritty, and the CJK-fallback aliases that are keyed on the Latin and terminal families
+sed -i "s/^normal\.family = \".*\"/normal.family = \"$T\"/" "$ALA/alacritty.toml"
+sed -i --follow-symlinks "/<!-- latin -->/s/<alias><family>[^<]*/<alias><family>$N/
+	/<!-- terminal -->/s/<alias><family>[^<]*/<alias><family>$T/" "$FC"
 # firefox (UI + all page fonts)
 sed -i --follow-symlinks "s/\\(user_pref(\"font\\.name[^\"]*\", \"\\)[^\",]*/\\1$N/" "$FF/user.js"
 sed -i --follow-symlinks "s/\\(font-family: \"\\)[^\"]*/\\1$N/" "$FF/chrome/userChrome.css"
 # obsidian (first entry of each font list; restart Obsidian to see it)
 [ -f "$OBS" ] && sed -i "s/\\(FontFamily\": \"\\)[^,\"]*/\\1$N/" "$OBS"
-# vscode (editor + integrated terminal)
-sed -i --follow-symlinks "s/\\(fontFamily\": \"\\)'[^']*'/\\1'$N'/" "$HOME/.config/Code/User/settings.json"
+# vscode (editor, integrated terminal)
+sed -i --follow-symlinks "s/\\(editor\\.fontFamily\": \"\\)'[^']*'/\\1'$N'/
+	s/\\(terminal\\.integrated\\.fontFamily\": \"\\)'[^']*'/\\1'$T'/" "$HOME/.config/Code/User/settings.json"
 # st (X resources) and the VS Code UI-font script
-sed -i --follow-symlinks "s/^st\.font: .*:pixelsize=\([0-9.]*\)/st.font: $N:pixelsize=${PX:-\1}/" "$HOME/.Xresources"
+sed -i --follow-symlinks "s/^st\.font: .*:pixelsize=\([0-9.]*\)/st.font: $T:pixelsize=${PX:-\1}/" "$HOME/.Xresources"
 sed -i --follow-symlinks "s/^FONT=\"'[^']*'/FONT=\"'$N'/" "$HOME/.local/bin/vscode-ui-font"
-# emacs
-sed -i --follow-symlinks "s/^(setq cur-font \"$O\"/(setq cur-font \"$N\"/" "$DOOM"
+# emacs (code font, prose font)
+sed -i --follow-symlinks "s/^(setq cur-font \"$O\"/(setq cur-font \"$N\"/
+	s/^(setq prose-font \".*\")/(setq prose-font \"$P\")/" "$DOOM"
 
 # emacs: integer = pixels, float = points, so round
 [ -n "$PX" ] && EPX=$(printf %.0f "$PX")
 if [ -n "$PX" ]; then
-	sed -i --follow-symlinks "s/^size = [0-9.]*.*/size = $(awk "BEGIN{print $PX*3/4}")   # pt, = ${PX}px/" "$ALA"
+	sed -i --follow-symlinks "s/^size = [0-9.]*.*/size = $(awk "BEGIN{print $PX*3/4}")   # pt, = ${PX}px/" "$ALA/linux.toml"
 	sed -i --follow-symlinks "s/^      en-font-size [0-9]*)/      en-font-size $EPX)/" "$DOOM"
 fi
 
 xrdb -merge "$HOME/.Xresources"
 # running emacs daemon
-emacsclient --eval "(progn (setq cur-font \"$NEW\")
-  (setq doom-font (font-spec :family cur-font :size ${EPX:-en-font-size}))
+emacsclient --eval "(progn (setq cur-font \"$NEW\" prose-font \"$PF\")
+  (setq doom-font (font-spec :family cur-font :size ${EPX:-en-font-size})
+        doom-variable-pitch-font (font-spec :family prose-font :size (font-get doom-variable-pitch-font :size)))
   (doom/reload-font))" >/dev/null 2>&1 || true
 
 # rebuild and install dwm + dmenu (config.h is regenerated from config.def.h)
@@ -71,4 +80,5 @@ cd "$DWM" && rm -f config.h && { make >/dev/null 2>&1 || make; } && sudo make in
 cd "$DWM/dmenu" && rm -f config.h && { make >/dev/null 2>&1 || make; } && sudo make install >/dev/null
 "$HOME/.local/bin/vscode-ui-font" on >/dev/null
 
-echo "Latin font: $OLD -> $NEW${PX:+ (${PX}px)}. Restart dwm (Mod+Ctrl+Q, startx) and firefox to see it."
+[ "$TF$PF" = "$NEW$NEW" ] || EXTRA=" (terminals: $TF, prose: $PF)"
+echo "Latin font: $OLD -> $NEW${PX:+ (${PX}px)}$EXTRA. Restart dwm (Mod+Ctrl+Q, startx) and firefox to see it."

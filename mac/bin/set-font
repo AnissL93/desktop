@@ -6,6 +6,8 @@
 #        set-en-font  "Family" | set-cjk-font "Family"
 # The pixel size argument font-preset passes for Latin fonts sets kitty and emacs to ~0.9 of it in pt
 # (26.67 -> 24, the Retina size pixel fonts need); the other apps keep their size.
+# env (set-en-font): TERM_FONT for kitty, alacritty and the VS Code terminal, PROSE_FONT for emacs
+# prose (org, markdown); both default to Family.
 set -e
 
 ROOT="$HOME/System/personal-infra"
@@ -14,7 +16,8 @@ KITTY="$DOT/kitty/kitty.conf"
 SBAR="$ROOT/desktop/mac/sketchybar/sketchybarrc"
 DMENU="$ROOT/desktop/mac/dmenu/dmenu.swift"
 
-EN=$(sed -n 's/^font_family  *//p' "$KITTY")
+# Latin font = dmenu's (kitty and alacritty may have their own: TERM_FONT)
+EN=$(sed -n 's/^var fontName = "\(.*\)"$/\1/p' "$DMENU")
 CJK=$(sed -n 's/^symbol_map [^ ]* //p' "$KITTY")
 case "$(basename "$0")" in
 	set-cjk-font) KIND=cjk OLD=$CJK OTHER=$EN ;;
@@ -38,21 +41,22 @@ fi
 # escape for sed: regex side and replacement side
 re() { printf '%s' "$1" | sed 's/[][\.*^$|/]/\\&/g'; }
 rp() { printf '%s' "$1" | sed 's/[\|&/]/\\&/g'; }
-O=$(re "$OLD") N=$(rp "$NEW")
+O=$(re "$OLD") N=$(rp "$NEW") T=$(rp "${TERM_FONT:-$NEW}") P=$(rp "${PROSE_FONT:-$NEW}")
 ed() { sed -i '' "$@"; }   # repo files are edited directly, so BSD sed never replaces a symlink
 
 if [ "$KIND" = en ]; then
-	ed "s/^font_family  *$O\$/font_family      $N/" "$KITTY"
-	ed "s/^normal.family = \"$O\"/normal.family = \"$N\"/" "$DOT/alacritty/alacritty.toml"
+	ed "s/^font_family  .*\$/font_family      $T/" "$KITTY"
+	ed "s/^normal.family = \".*\"/normal.family = \"$T\"/" "$DOT/alacritty/alacritty.toml"
 	ed "s/^var fontName = \"$O\"/var fontName = \"$N\"/" "$DMENU"
 	ed "s/^TEXT=\"$O:/TEXT=\"$N:/" "$SBAR"
 	ed "s/^(setq cur-font \"$O\"/(setq cur-font \"$N\"/" "$DOT/doom/config.el"
+	ed "s/^(setq prose-font \".*\")/(setq prose-font \"$P\")/" "$DOT/doom/config.el"
 	if [ -n "$PX" ]; then
 		PT=$(awk "BEGIN { printf \"%d\", $PX * 0.9 + 0.5 }")
 		ed "s/^font_size  *[0-9.]*\$/font_size        $PT/" "$KITTY"
 		ed "s/(if (featurep :system 'macos) [0-9]* 27))/(if (featurep :system 'macos) $PT 27))/" "$DOT/doom/config.el"
 	fi
-	ELISP="(progn (setq cur-font \"$NEW\") ${PT:+(setq en-font-size $PT)} (setq doom-font (font-spec :family cur-font :size en-font-size)) (doom/reload-font))"
+	ELISP="(progn (setq cur-font \"$NEW\" prose-font \"${PROSE_FONT:-$NEW}\") ${PT:+(setq en-font-size $PT)} (setq doom-font (font-spec :family cur-font :size en-font-size) doom-variable-pitch-font (font-spec :family prose-font :size (font-get doom-variable-pitch-font :size))) (doom/reload-font))"
 else
 	ed "s/^\(symbol_map [^ ]*\) $O\$/\1 $N/" "$KITTY"
 	ed "s/\[.family: \"$O\"\]/[.family: \"$N\"]/" "$DMENU"
@@ -63,6 +67,7 @@ else
 fi
 # both kinds: VS Code ('Latin', 'CJK'), Firefox pages and UI ("Latin, CJK" / "Latin", "CJK")
 ed "s/'$O'/'$N'/g" "$DOT/vscode/settings-mac.json"
+[ "$KIND" = cjk ] || ed "/terminal\\.integrated\\.fontFamily/s/\": \"'[^']*'/\": \"'$T'/" "$DOT/vscode/settings-mac.json"
 ed "s/\"$O\"/\"$N\"/g; s/\"$O,/\"$N,/g; s/, $O\"/, $N\"/g" "$DOT/firefox/user.js" "$DOT/firefox/userChrome.css"
 # Obsidian: "Latin,CJK,<fallbacks>" for UI and text, Latin for code (read on start, synced vault)
 EN_NOW=$([ "$KIND" = en ] && echo "$NEW" || echo "$EN") CJK_NOW=$([ "$KIND" = cjk ] && echo "$NEW" || echo "$CJK") \
