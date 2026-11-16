@@ -2,6 +2,9 @@
 Description=mix-mpd (MPD server for rmpc: NetEase Cloud Music, local media, mpv)
 Wants=pipewire-pulse.service
 After=network-online.target pipewire-pulse.service
+# Give up after 5 failures in 2 min (e.g. NetEase login missing) instead of looping forever.
+StartLimitIntervalSec=120
+StartLimitBurst=5
 
 [Service]
 ExecStart=%h/go/bin/mix-mpd -bilibili-cookies firefox -music %h/Media
