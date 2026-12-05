@@ -14,7 +14,7 @@ import Cocoa
 // ---- options -------------------------------------------------------------------------------------
 
 var prompt = "", insensitive = false, bottom = false, lines = 0
-var fontName = "MonoLisa"
+var fontName = "Iosevka SS18"
 let fontSize: CGFloat = 24, rowHeight: CGFloat = 36          // the SketchyBar font and height
 var nb = "#222222", nf = "#bbbbbb", sb = "#005577", sf = "#eeeeee"   // dmenu's own defaults
 
